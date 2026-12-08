@@ -167,6 +167,18 @@ Please refill the tank (and check the tube), then press the button below.
 <button class="sec" style="width:100%;margin-top:10px" onclick="if(confirm('Reset all settings to defaults? (Name, time zone, calibration, WiFi and password are kept)'))post('/api/resetsettings').then(()=>{toast('Defaults restored');filled=false;load()})">Reset settings to defaults</button>
 </details></div>
 
+<div class="card"><details id="tsBox"><summary>🌍 Remote access (Tailscale)</summary>
+<p class="sub">Open this page from anywhere: the plant joins your own Tailscale network. Install the Tailscale app on your phone and log in with the same account.</p>
+<div class="info"><div><span>Status</span><b id="tsState">-</b></div><div><span>Remote address</span><span id="tsAddr">-</span></div></div>
+<div id="tsLogin" style="display:none;margin-top:10px" class="alert"><b>Approve the plant:</b> open this link (or scan the QR code on the device screen), log in to Tailscale and tap <b>Connect</b>:<br><a id="tsUrl" target="_blank" style="color:var(--acc);word-break:break-all"></a></div>
+<p class="sub" id="tsPwWarn" style="color:var(--warn)">⚠️ Set a page password in Settings first. Without one, the page refuses remote visitors.</p>
+<label>Auth key (optional, tskey-auth-…). Leave empty to approve with a login link instead.</label>
+<input id="ts_key" type="password" autocomplete="off" placeholder="leave empty to use a login link">
+<div class="row" style="margin-top:12px"><button id="tsBtn" onclick="tsSet()" style="flex:1">Turn on</button>
+<button class="sec" onclick="if(confirm('Remove this plant from Tailscale? You will need to approve it again.'))post('/api/remote',{on:0,forget:1}).then(()=>toast('Restarting…'))">Forget login</button></div>
+<p class="sub">Changing this restarts the device (watering is not affected).</p>
+</details></div>
+
 <div class="card"><details><summary>🎯 Sensor calibration</summary>
 <p class="sub">Calibrate once so 0% means bone dry and 100% means in water. Sensor reading now: <b id="cRaw">-</b><br>
 Dry: <b id="cDry">-</b> · Wet: <b id="cWet">-</b></p>
@@ -231,7 +243,13 @@ function load(){fetch('/api/status').then(r=>r.json()).then(s=>{S=s;
  $('cRaw').textContent=s.raw;$('cDry').textContent=s.rawDry;$('cWet').textContent=s.rawWet;
  $('dFw').textContent=s.fw;$('dSsid').textContent=s.ssid;$('dIp').textContent=s.ip;
  $('dRssi').textContent=s.rssi+' dBm';$('dUp').textContent=dur(s.uptime);$('dPump').textContent=Math.round(s.totalPumpMs/1000)+' s';
+ $('tsState').textContent=s.tsState;$('tsAddr').innerHTML=s.tsIp?`<a style="color:var(--acc)" href="http://${s.tsIp}/">http://${s.tsIp}</a> · http://plantpal`:'-';
+ $('tsBtn').textContent=s.tsOn?'Turn off':'Turn on';$('tsPwWarn').style.display=s.pw?'none':'block';
+ $('tsLogin').style.display=s.tsUrl?'block':'none';if(s.tsUrl){$('tsUrl').href=s.tsUrl;$('tsUrl').textContent=s.tsUrl}
  if(!filled){filled=true;fill(s)}}).catch(()=>{$('mood').textContent='Device offline…'})}
+function tsSet(){const on=!S.tsOn,k=$('ts_key').value.trim();
+ if(on&&!S.pw&&!confirm('No page password is set, so remote visitors will be refused until you set one. Continue?'))return;
+ post('/api/remote',Object.assign({on:on?1:0},k?{key:k}:{})).then(()=>{toast('Restarting… reload in 20 s');$('ts_key').value=''})}
 function vol(ml){return ml>=1000?(ml/1000).toFixed(2)+' L':ml+' ml'}
 function doseMl(){$('l_doseMl').textContent='≈ '+Math.round($('f_dose').value*$('f_flowMlMin').value/60)+' ml'}
 function fill(s){$('f_name').value=s.name;$('f_auto').checked=s.auto;$('f_threshold').value=s.threshold;$('l_thr').textContent=s.threshold;

@@ -8,6 +8,7 @@
 #include "ui.h"
 #include "net.h"
 #include "web_page.h"
+#include "remote.h"
 
 static WebServer server(80);
 static DNSServer dns;
@@ -18,7 +19,16 @@ static String scanJson = "{\"nets\":[]}";
 static String webPass;            // web page password (user "admin"), empty = no password
 static bool uploadOK = false;
 static volatile int lastReason = 0;   // why the home WiFi connection failed
+static bool fromTailnet() {   // 100.64.0.0/10 = Tailscale addresses
+  IPAddress r = server.client().remoteIP();
+  return r[0] == 100 && (r[1] & 0xC0) == 64;
+}
 static bool authed() {
+  if (fromTailnet() && !webPass.length()) {   // never open over the internet without a password
+    server.send(403, "text/html", "<meta name=viewport content='width=device-width'><h2>PlantPal</h2>"
+      "<p>Remote access needs a page password. Set one in Settings while on your home WiFi.</p>");
+    return false;
+  }
   if (!webPass.length() || (apActive && net.mode != NET_ONLINE)) return true;  // setup is open
   if (server.authenticate("admin", webPass.c_str())) return true;
   server.requestAuthentication(BASIC_AUTH, "PlantPal", "Password required");
@@ -150,6 +160,8 @@ static void handleStatus() {
   j += ",\"dayPumpMs\":" + String(rt.dayPumpMs) + ",\"todayMl\":" + String(rt.dayMl[0]);
   j += ",\"totalMl\":" + String(toMl(rt.totalPumpMs));
   j += ",\"next\":\"" + esc(nextAction()) + "\"";
+  j += ",\"tsOn\":" + String(remote.on ? "true" : "false") + ",\"tsKey\":" + String(remote.hasKey ? "true" : "false");
+  j += ",\"tsState\":\"" + String(remoteStateName()) + "\",\"tsIp\":\"" + remote.ip + "\",\"tsUrl\":\"" + esc(remote.authUrl) + "\"";
   j += ",\"lastAgo\":" + String(rt.lastWateredMs ? (long)((now - rt.lastWateredMs) / 1000) : -1L);
   j += ",\"soakLeft\":" + String(max(soakLeft, 0L));
   j += ",\"uptime\":" + String(now / 1000);
@@ -293,6 +305,12 @@ static void setupRoutes() {
   server.on("/api/ack", HTTP_POST, G([]() { ackTank(); uiToast("Tank OK"); sendJson("{\"ok\":true}"); }));
   server.on("/api/calibrate", HTTP_POST, G(handleCalibrate));
   server.on("/api/resetsettings", HTTP_POST, G([]() { resetSettingsToDefaults(); uiToast("Defaults"); sendJson("{\"ok\":true}"); }));
+  server.on("/api/remote", HTTP_POST, G([]() {
+    sendJson("{\"ok\":true}");
+    delay(300);
+    String key = server.arg("key"); key.trim();
+    remoteConfigure(server.arg("on") == "1", key.length() ? &key : nullptr, server.arg("forget") == "1");
+  }));
   server.on("/api/resetstats", HTTP_POST, G([]() { resetStats(); uiToast("Stats cleared"); sendJson("{\"ok\":true}"); }));
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/connect", HTTP_POST, handleConnect);
@@ -385,6 +403,7 @@ void netLoop() {
     net.portalClients = WiFi.softAPgetStationNum();
   }
   server.handleClient();
+  remoteLoop();
 
   bool up = WiFi.status() == WL_CONNECTED;
   switch (net.mode) {

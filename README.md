@@ -41,3 +41,13 @@ Live plant face and moisture, a water‑now button, a 24 h chart, the watering l
 
 ## Build
 `pio run -t upload`
+
+## Remote access (Tailscale)
+The device runs Tailscale itself (vendored [MicroLink](https://github.com/CamM2325/microlink), in `lib/microlink`), so you don't need another computer at home.
+1. Set a **page password** first (Settings). Visitors coming over Tailscale are refused until a password is set.
+2. Open **🌍 Remote access** on the web page and tap **Turn on**. The device restarts.
+3. The QR-code screen shows **"Scan: add to Tailscale"**. Scan it, log in, and tap **Connect**. You can instead paste an auth key before turning it on.
+4. In the Tailscale admin page, choose **Disable key expiry** for `plantpal`.
+5. With the Tailscale app on your phone, open `http://plantpal` or `http://100.x.y.z` (shown on the web page and on the device), then log in as `admin`.
+
+**Forget login** removes the plant from Tailscale on this device. A factory reset does the same.

@@ -9,6 +9,7 @@
 #include "state.h"
 #include "ui.h"
 #include "net.h"
+#include "remote.h"
 
 Settings settings;
 Runtime  rt;
@@ -101,6 +102,7 @@ void factoryReset() {
   uiMessage("Factory reset", "restarting...", TFT_RED);
   prefs.begin("plant", false); prefs.clear(); prefs.end();
   prefs.begin("wifi", false);  prefs.clear(); prefs.end();
+  prefs.begin("ts", false);    prefs.clear(); prefs.putBool("forget", true); prefs.end();
   delay(1500);
   ESP.restart();
 }
@@ -415,6 +417,7 @@ void setup() {
   pushHistory(rt.pct);
   lastHist = rt.dayStartMs = millis();
 
+  remoteBegin();
   netBegin();
   uiWake();
 }

@@ -1,0 +1,13 @@
+{
+  "name": "microlink",
+  "version": "2.3.0",
+  "description": "Vendored MicroLink (Tailscale client for ESP32), https://github.com/CamM2325/microlink, MIT + BSD-3-Clause (wireguard-lwip)",
+  "frameworks": ["arduino", "espidf"],
+  "build": {
+    "srcDir": ".",
+    "includeDir": "include",
+    "srcFilter": ["+<src/*.c>", "+<components/wireguard_lwip/src/*.c>", "+<components/wireguard_lwip/src/crypto/refc/*.c>"],
+    "flags": ["-Isrc", "-Icomponents/wireguard_lwip/src", "-Icomponents/wireguard_lwip/src/crypto/refc",
+              "-DWIREGUARD_CRYPTO_REFC=1", "-Wno-stringop-overread", "-O2"]
+  }
+}

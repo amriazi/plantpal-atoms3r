@@ -1,0 +1,21 @@
+// MicroLink build options (replaces ESP-IDF menuconfig/Kconfig in this Arduino build).
+// Booleans that are "n" in Kconfig are simply left undefined.
+#pragma once
+#define CONFIG_ML_MAX_PEERS 16
+#define CONFIG_ML_DERP_VERIFY_CERT 1
+#define CONFIG_ML_DERP_REGION 4
+#define CONFIG_ML_PRIORITY_PEER_IP ""
+#define CONFIG_ML_NVS_MAX_PEERS 64
+#define CONFIG_ML_H2_BUFFER_SIZE_KB 512
+#define CONFIG_ML_JSON_BUFFER_SIZE_KB 512
+#define CONFIG_ML_PACKET_FILTER_ENFORCE 1
+#define CONFIG_ML_FILTER_MAX_ENTRIES 4096
+#define CONFIG_ML_ADVERTISE_ROUTES ""
+#define CONFIG_ML_OTA_CONFIRM_TIMEOUT_S 300
+#define CONFIG_ML_UDP_RX_TASK_PRIO 7
+#define CONFIG_ML_STOP_TIMEOUT_MS 30000
+#define CONFIG_ML_LOG_LEVEL 3
+#define CONFIG_ML_DEVICE_NAME "plantpal"
+#define CONFIG_ML_DERP_VERIFY_CERT 1
+#define CONFIG_ML_CTRL_TLS_VERIFY_CERT 1
+#define CONFIG_ML_CTRL_STREAMING_MAP_FETCH 1

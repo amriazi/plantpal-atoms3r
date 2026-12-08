@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <time.h>
 
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.2.0-ts"
 #define HOSTNAME   "plantpal"
 
 // U101 on AtomS3R Grove port (swap if pump/sensor don't respond)

@@ -1,6 +1,7 @@
 #include <M5Unified.h>
 #include "state.h"
 #include "ui.h"
+#include "remote.h"
 
 static M5Canvas cv(&M5.Display);
 
@@ -279,14 +280,21 @@ static void drawGraph() {
 }
 
 static void drawNet() {
-  if (net.mode == NET_ONLINE) {
+  if (net.mode == NET_ONLINE && remote.authUrl.length()) {   // approve on Tailscale
+    cv.fillScreen(TFT_WHITE);
+    cv.qrcode(remote.authUrl.c_str(), 14, 2, 100, 3);
+    cv.setFont(&fonts::Font0);
+    cv.setTextColor(TFT_BLACK);
+    cv.drawString("Scan: add to Tailscale", 64, 112);
+  } else if (net.mode == NET_ONLINE) {
     cv.fillScreen(TFT_WHITE);
     String url = "http://" + net.ip + "/";
     cv.qrcode(url.c_str(), 18, 2, 92, 1);
     cv.setFont(&fonts::Font0);
     cv.setTextColor(TFT_BLACK);
     cv.drawString(net.ip, 64, 104);
-    cv.drawString(HOSTNAME ".local", 64, 118);
+    if (remoteConnected()) { cv.setTextColor(C(30, 110, 230)); cv.drawString("TS " + remote.ip, 64, 118); }
+    else cv.drawString(HOSTNAME ".local", 64, 118);
   } else {
     cv.fillScreen(cBG);
     cv.setFont(&fonts::Font2);
