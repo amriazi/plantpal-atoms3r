@@ -72,7 +72,8 @@ header{display:flex;align-items:center;justify-content:space-between;padding:18p
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stat{background:#1f2b39;border-radius:12px;padding:12px}.stat .v{font-size:20px;font-weight:600}.stat .k{font-size:12px;color:var(--mut)}
 canvas{width:100%;height:170px}
-.log div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #243041;font-size:14px}
+.log div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;padding:8px 0;border-bottom:1px solid #243041;font-size:14px}.log .sub{text-align:right}
+body{overflow-x:hidden}.hero>div{min-width:0}
 .alert{background:#3a1f14;border:1px solid var(--warn);color:var(--warn);border-radius:16px;padding:14px;display:none}
 .sw{display:flex;justify-content:space-between;align-items:center;margin:12px 0}.sw input{width:auto;transform:scale(1.5)}
 details summary{cursor:pointer;font-weight:600;font-size:16px;list-style:none}details summary::after{content:' ›';color:var(--mut)}
@@ -116,11 +117,11 @@ Please refill the tank (and check the tube), then press the button below.
 <div class="stat"><div class="v" id="sLast">-</div><div class="k">last watered</div></div>
 <div class="stat"><div class="v" id="sWeek">-</div><div class="k">water last 7 days</div></div>
 <div class="stat"><div class="v" id="sMode">-</div><div class="k">mode</div></div>
-<div class="stat"><div class="v" id="sTotal">-</div><div class="k">total water (all time)</div></div>
+<div class="stat"><div class="v" id="sTotal">-</div><div class="k">total water (all time, only waterings that reached the soil)</div></div>
 </div></div>
 
 <div class="card"><h2>📈 Last 24 hours</h2><canvas id="ch" width="600" height="220"></canvas></div>
-<div class="card"><h2>💧 Water per day (14 days)</h2><canvas id="vol" width="600" height="220"></canvas></div>
+<div class="card"><h2>💧 Water per day, ml (14 days)</h2><canvas id="vol" width="600" height="220"></canvas></div>
 <div class="card"><h2>🕘 Recent watering</h2><div class="log" id="log"><div class="sub">Nothing yet</div></div></div>
 
 <div class="card"><details><summary>⚙️ Settings</summary>
@@ -151,7 +152,7 @@ Please refill the tank (and check the tube), then press the button below.
 <h2 style="margin-top:20px">🚰 Pump &amp; dry-run protection</h2>
 <p class="sub">After each automatic watering the plant checks that the soil got wetter. If it doesn't, the tank is probably empty and the pump is locked so it never runs dry.</p>
 <label>Pump flow (ml per minute)</label><input type="number" id="f_flowMlMin" min="50" max="5000" oninput="doseMl()">
-<label>Check the soil this long after watering (minutes)</label><input type="number" id="f_riseCheckMin" min="1" max="120">
+<label>A watering counts only if moisture rises within (minutes)</label><input type="number" id="f_riseCheckMin" min="1" max="120">
 <label>Soil must get wetter by at least (%)</label><input type="number" id="f_riseMinPct" min="1" max="50">
 <label>Lock pump after this many waterings in a row with no change</label><input type="number" id="f_noRiseLimit" min="1" max="10">
 <label>While locked, try one watering every (hours, 0 = never)</label><input type="number" id="f_retryHours" min="0" max="72">
@@ -237,7 +238,7 @@ function load(){fetch('/api/status').then(r=>r.json()).then(s=>{S=s;
  $('tank').style.display=s.tank?'block':'none';
  $('wbtn').textContent=s.pumping?'⏹ Stop ('+Math.ceil(s.pumpLeft/1000)+'s)':'💧 Water';
  $('sToday').textContent=s.dosesToday;$('sLast').textContent=ago(s.lastAgo);
- $('sMode').textContent=s.tank?'Locked':s.auto?'Auto':'Manual';$('sTotal').textContent=vol(s.totalMl)+' · '+s.totalDoses+'×';
+ $('sMode').textContent=s.tank?'Locked':s.auto?'Auto':'Manual';$('sTotal').textContent=vol(s.totalMl)+(s.failedDoses?' · ❌'+s.failedDoses:'');
  $('sMlToday').textContent=vol(s.todayMl);$('next').textContent=s.next;
  $('retryInfo').textContent=s.retryHours&&s.auto?' (I will also try one watering every '+s.retryHours+' h, and unlock myself if the soil gets wetter.)':'';
  $('cRaw').textContent=s.raw;$('cDry').textContent=s.rawDry;$('cWet').textContent=s.rawWet;
@@ -267,7 +268,7 @@ function cal(w){post('/api/calibrate',{which:w}).then(j=>{toast('Saved ('+j.raw+
 function hist(){fetch('/api/history').then(r=>r.json()).then(h=>{chart(h);volChart(h.days);$('sWeek').textContent=vol(h.days.slice(0,7).reduce((a,b)=>a+b,0));
  const L=$('log');if(!h.log.length)return;L.innerHTML='';
  h.log.forEach(e=>{const when=e.t?new Date(e.t*1000).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}):ago(h.uptime-e.upt);
-  const d=document.createElement('div');d.innerHTML=`<span>${when}</span><span class="sub">${e.manual?'👆 manual':'🤖 auto'} · ${e.ms/1000}s ≈ ${Math.round(e.ms*h.flow/60000)} ml · was ${e.before}%</span>`;L.appendChild(d)})})}
+  const d=document.createElement('div');d.innerHTML=`<span>${when}</span><span class="sub">${e.manual?'👆 manual':'🤖 auto'} · ${(e.ms/1000).toFixed(1)}s ≈ ${Math.round(e.ms*h.flow/60000)} ml · ${e.before}%→${e.after}% ${['⏳ checking','✅','❌ no rise (not counted)','🧪 test','✅'][e.res]}</span>`;L.appendChild(d)})})}
 function chart(h){const c=$('ch'),x=c.getContext('2d'),W=c.width,H=c.height,L=40,d=h.data,T=S.threshold||35;x.clearRect(0,0,W,H);
  const Y=v=>H-24-(H-34)*v/100;x.font='18px system-ui';x.fillStyle='#8a9bb0';x.strokeStyle='#243041';
  for(let p=0;p<=100;p+=50){x.beginPath();x.moveTo(L,Y(p));x.lineTo(W,Y(p));x.stroke();x.fillText(p+'%',0,Y(p)+6)}
@@ -282,7 +283,7 @@ function volChart(days){const c=$('vol'),x=c.getContext('2d'),W=c.width,H=c.heig
  [0,.5,1].forEach(f=>{const y=H-26-(H-40)*f;x.beginPath();x.moveTo(L,y);x.lineTo(W,y);x.stroke();x.fillText(Math.round(mx*f),0,y+6)});
  d.forEach((v,i)=>{const h=(H-40)*v/mx,X=L+i*bw+4;x.fillStyle=i==n-1?'#3ddc97':'#4fb3ff';x.fillRect(X,H-26-h,bw-8,h);
   if(v&&bw>30){x.fillStyle='#e8eef5';x.fillText(v,X,H-30-h)}});
- x.fillStyle='#8a9bb0';x.fillText(n+' days ago',L,H-4);x.fillText('today',W-48,H-4);x.fillText('ml',0,16)}
+ x.fillStyle='#8a9bb0';x.fillText(n+' days ago',L,H-4);x.fillText('today',W-48,H-4)}
 function ota(){const f=$('fw').files[0];if(!f)return;const fd=new FormData();fd.append('fw',f);const r=new XMLHttpRequest();
  r.upload.onprogress=e=>$('otaSt').textContent=Math.round(e.loaded/e.total*100)+'%';
  r.onload=()=>{$('otaSt').textContent=r.responseText=='OK'?'Done! Restarting…':'Failed';if(r.responseText=='OK')setTimeout(()=>location.reload(),8000)};

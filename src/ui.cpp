@@ -10,6 +10,8 @@ static const Screen NORMAL_SCREENS[] = {SCR_FACE, SCR_DETAILS, SCR_GRAPH, SCR_NE
 static const Screen SETUP_SCREENS[]  = {SCR_SETUP, SCR_FACE};
 
 static int screenIdx = 0;
+static int demoSetup = 0;
+static int demoPct = -1;    // screenshots: display-only moisture   // screenshots: pretend WiFi setup step
 static uint32_t lastActivity = 0, lastFrame = 0, toastUntil = 0, holdMs = 0;
 static String toastText;
 static bool asleep = false;
@@ -30,11 +32,24 @@ static const uint16_t cPOT     = C(194, 96, 58);
 static const uint16_t cPOTRIM  = C(217, 119, 79);
 
 static Screen curScreen() {
+  if (demoSetup) return SCR_SETUP;
   if (net.portal && net.mode != NET_ONLINE) return SETUP_SCREENS[screenIdx % 2];
   return NORMAL_SCREENS[screenIdx % 4];
 }
 
 void uiNextScreen()  { screenIdx++; }
+void uiSetScreen(int i) { screenIdx = i; uiWake(); }
+void uiDemoPct(int p) { demoPct = p; uiWake(); }
+void uiDemoSetup(int step) { demoSetup = step; uiWake(); }
+void uiScreenshot() {
+  Serial.println("SHOT 128 128");
+  char line[128 * 4 + 1];
+  for (int y = 0; y < 128; y++) {
+    for (int x = 0; x < 128; x++) snprintf(line + x * 4, 5, "%04X", (unsigned)cv.readPixel(x, y));
+    Serial.println(line);
+  }
+  Serial.println("SHOT END");
+}
 void uiShowNetwork() { screenIdx = 3; uiWake(); }
 void uiSetHold(uint32_t ms) { holdMs = ms; }
 void uiToast(const char* t, uint32_t ms) { toastText = t; toastUntil = millis() + ms; }
@@ -242,8 +257,10 @@ static void drawDetails() {
   if (rt.tankWarning) {
     cv.drawString("Refill + 2x click", 64, 112);
   } else {
-    String last = rt.lastWateredMs ? agoStr((millis() - rt.lastWateredMs) / 1000) : String("not yet");
-    cv.drawString("Last " + last + " " + String(rt.dayMl[0]) + "ml", 64, 112);
+    String ml = String(rt.dayMl[0]) + "ml";
+    uint32_t ag = (millis() - rt.lastWateredMs) / 1000;   // compact: fits 128 px
+    String a = ag < 60 ? String("now") : ag < 3600 ? String(ag / 60) + "m ago" : ag < 86400 ? String(ag / 3600) + "h ago" : String(ag / 86400) + "d ago";
+    cv.drawString(rt.lastWateredMs ? a + " | " + ml : "Today " + ml, 64, 112);
   }
 }
 
@@ -333,7 +350,15 @@ static void footer(const char* text, uint16_t fg, uint16_t bg) {
   cv.drawString(text, 64, 122);
 }
 
+static void drawSetupReal(uint32_t t);
 static void drawSetup(uint32_t t) {
+  if (!demoSetup) { drawSetupReal(t); return; }
+  NetState keep = net;   // show a pretend setup for screenshots
+  net.mode = NET_SETUP; net.apName = "PlantPal-AEB0"; net.portalClients = demoSetup == 2; net.connectMsg = "idle";
+  drawSetupReal(t);
+  net = keep;
+}
+static void drawSetupReal(uint32_t t) {
   if (net.mode == NET_CONNECTING) {
     cv.fillScreen(cBG);
     for (int i = 0; i < 8; i++) {
@@ -471,6 +496,13 @@ void uiLoop() {
   if (asleep || now - lastFrame < 50) return;
   lastFrame = now;
 
+  Runtime* keep = nullptr;
+  if (demoPct >= 0) {   // display-only: swap in pretend values for this frame
+    keep = new Runtime(rt);
+    rt.tankWarning = false; rt.sensorOk = true; rt.riseCheckPending = false;
+    if (demoPct == 200) { rt.pumping = true; rt.pumpStart = now; rt.pumpDur = 3000; }
+    else { rt.pumping = false; rt.pct = demoPct; }
+  }
   switch (curScreen()) {
     case SCR_FACE:    drawFace(now); break;
     case SCR_DETAILS: drawDetails(); break;
@@ -482,6 +514,7 @@ void uiLoop() {
   else if (ui.mode == UM_TEST) drawTest(now);
   drawToast();
   drawHold();
+  if (keep) { rt = *keep; delete keep; }
   cv.pushSprite(0, 0);
 }
 

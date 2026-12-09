@@ -33,8 +33,8 @@ static void defaultSettings(Settings& s) {
   s.quiet = false; s.quietStart = 22; s.quietEnd = 7;
   strcpy(s.tz, "CET-1CEST,M3.5.0,M10.5.0/3");
   s.rawDry = DEFAULT_RAW_DRY; s.rawWet = DEFAULT_RAW_WET;
-  s.riseMinPct = 5; s.riseCheckMin = 5; s.noRiseLimit = 2; s.retryHours = 6;
-  s.maxPumpSec = 20; s.maxDaySec = 120; s.flowMlMin = 600;
+  s.riseMinPct = 5; s.riseCheckMin = 10; s.noRiseLimit = 2; s.retryHours = 6;
+  s.maxPumpSec = 20; s.maxDaySec = 120; s.flowMlMin = 560;   // U101 pump: ~560 ml/min
 }
 
 static void loadSettings() {
@@ -46,6 +46,8 @@ static void loadSettings() {
   if (prefs.getBytesLength("dayml") == sizeof(rt.dayMl)) prefs.getBytes("dayml", rt.dayMl, sizeof(rt.dayMl));
   rt.totalDoses  = prefs.getUInt("doses", 0);
   rt.totalPumpMs = prefs.getUInt("pumpms", 0);
+  rt.totalMl     = prefs.getUInt("ml", 0);
+  rt.failedDoses = prefs.getUInt("failed", 0);
   rt.tankWarning = prefs.getBool("tank", false);
   prefs.end();
   if (upgraded) {
@@ -84,13 +86,16 @@ static void saveCounters() {
   prefs.begin("plant", false);
   prefs.putUInt("doses", rt.totalDoses);
   prefs.putUInt("pumpms", rt.totalPumpMs);
+  prefs.putUInt("ml", rt.totalMl);
+  prefs.putUInt("failed", rt.failedDoses);
   prefs.putBool("tank", rt.tankWarning);
   prefs.putBytes("dayml", rt.dayMl, sizeof(rt.dayMl));
   prefs.end();
 }
 
 void resetStats() {
-  rt.totalDoses = rt.totalPumpMs = 0;
+  rt.totalDoses = rt.totalPumpMs = rt.totalMl = rt.failedDoses = 0;
+  rt.pendingLog = -1; rt.pendingMl = 0;
   memset(rt.dayMl, 0, sizeof(rt.dayMl));
   rt.logCount = rt.logHead = 0;
   rt.dosesToday = rt.autoDosesToday = 0;
@@ -161,6 +166,17 @@ const char* moodText(Mood m) {
 }
 
 // ---------------- pump ----------------
+// Statistics only count water that actually reached the soil (moisture went up).
+static void settleDose(DoseResult r) {
+  if (rt.pendingLog < 0) return;
+  WaterEvent& e = rt.log[rt.pendingLog];
+  e.result = r; e.pctAfter = rt.pct;
+  if (r == DR_OK || r == DR_UNCHECKED) { rt.dayMl[0] += rt.pendingMl; rt.totalMl += rt.pendingMl; }
+  if (r == DR_NORISE) rt.failedDoses++;
+  rt.pendingLog = -1; rt.pendingMl = 0;
+  saveCounters();
+}
+
 bool startPump(uint32_t ms, bool manual) {
   if (rt.pumping) return false;
   if (rt.dayPumpMs >= maxDayMs()) { uiToast("Daily limit"); return false; }
@@ -168,11 +184,14 @@ bool startPump(uint32_t ms, bool manual) {
   rt.pumping = true; rt.pumpManual = manual;
   rt.pumpStart = millis(); rt.pumpDur = ms;
   rt.pctBeforeDose = rt.pct;
+  if (rt.riseCheckPending) settleDose(DR_UNCHECKED);   // a new dose before the check: give it the benefit of the doubt
   rt.riseCheckPending = false;
   rt.dosesToday++;
   WaterEvent& e = rt.log[rt.logHead];
   e.t = net.timeSynced ? (uint32_t)time(nullptr) : 0;
   e.upt = millis() / 1000; e.ms = ms; e.manual = manual; e.pctBefore = rt.pct;
+  e.result = DR_CHECKING; e.pctAfter = rt.pct;
+  rt.pendingLog = rt.logHead;
   rt.logHead = (rt.logHead + 1) % LOG_LEN;
   if (rt.logCount < LOG_LEN) rt.logCount++;
   digitalWrite(PUMP_PIN, HIGH);
@@ -187,9 +206,12 @@ void stopPump() {
   rt.pumping = false;
   rt.lastDoseEnd = rt.lastWateredMs = millis();
   rt.totalDoses++; rt.totalPumpMs += ran; rt.dayPumpMs += ran;
-  rt.dayMl[0] += toMl(ran);
-  // only judge doses that should matter: soil was not already wet
+  if (rt.pendingLog >= 0) rt.log[rt.pendingLog].ms = ran;
+  rt.pendingMl = toMl(ran);
+  // only judge doses that can matter: soil was not already wet, not a test run
   rt.riseCheckPending = rt.pctBeforeDose < 85 && ui.mode != UM_TEST;
+  if (ui.mode == UM_TEST) settleDose(DR_TEST);
+  else if (!rt.riseCheckPending) settleDose(DR_UNCHECKED);
   saveCounters();
 }
 
@@ -201,9 +223,11 @@ void ackTank() {
 // Dry-run protection: did the last dose raise moisture?
 static void checkRise() {
   if (!rt.riseCheckPending || rt.pumping) return;
-  if (millis() - rt.lastDoseEnd < (uint32_t)settings.riseCheckMin * 60000UL) return;
-  rt.riseCheckPending = false;
+  // success as soon as moisture rises; failure if it hasn't risen when the window ends
   bool rose = rt.pct >= rt.pctBeforeDose + settings.riseMinPct;
+  if (!rose && millis() - rt.lastDoseEnd < (uint32_t)settings.riseCheckMin * 60000UL) return;
+  rt.riseCheckPending = false;
+  settleDose(rose ? DR_OK : DR_NORISE);
   Serial.printf("[protect] moisture %d%% -> %d%%: %s\n", rt.pctBeforeDose, rt.pct, rose ? "rose, OK" : "NO RISE");
   if (rose) {
     rt.noRiseCount = 0;
@@ -286,7 +310,7 @@ String nextAction() {
     long left = (long)settings.retryHours * 3600 - (long)((now - retryBase()) / 1000);
     return left > 0 ? "Retry in " + fmtSecs(left) : "Retry when dry";
   }
-  if (rt.riseCheckPending) return "Check in " + fmtSecs(max(0L, settings.riseCheckMin * 60L - since));
+  if (rt.riseCheckPending) return "Checking " + fmtSecs(max(0L, settings.riseCheckMin * 60L - since));
   if (!settings.autoWater) return "Auto is off";
   if (rt.dayPumpMs >= maxDayMs()) return "Daily limit hit";
   if (rt.autoDosesToday >= settings.maxDoses) return "Daily max done";
@@ -422,8 +446,31 @@ void setup() {
   uiWake();
 }
 
+// USB serial commands (used to take the screenshots in the manual)
+static void serialCommands() {
+  static String buf;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c != 10) { if (c != 13 && buf.length() < 40) buf += c; continue; }
+    String cmd = buf; buf = "";
+    cmd.trim();
+    int arg = cmd.indexOf(' ') > 0 ? cmd.substring(cmd.indexOf(' ') + 1).toInt() : 0;
+    ui.lastInput = millis();
+    if (cmd == "shot") uiScreenshot();
+    else if (cmd.startsWith("screen")) { ui.mode = UM_NORMAL; uiDemoSetup(0); uiSetScreen(arg); }
+    else if (cmd.startsWith("menu")) { ui.mode = UM_MENU; ui.item = arg; }
+    else if (cmd == "test") { ui.mode = UM_TEST; }
+    else if (cmd.startsWith("hold")) uiSetHold(arg);
+    else if (cmd.startsWith("setup")) uiDemoSetup(arg);
+    else if (cmd.startsWith("fake")) uiDemoPct(cmd.length() > 5 ? arg : -1);
+    else if (cmd == "normal") { ui.mode = UM_NORMAL; uiSetHold(0); uiDemoSetup(0); uiDemoPct(-1); }
+    else Serial.println("commands: shot, screen N, menu N, test, hold MS, setup 1|2, normal");
+  }
+}
+
 void loop() {
   M5.update();
+  serialCommands();
   handleButton();
   uint32_t now = millis();
 

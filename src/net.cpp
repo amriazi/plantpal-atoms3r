@@ -158,7 +158,7 @@ static void handleStatus() {
   j += ",\"maxPumpSec\":" + String(settings.maxPumpSec) + ",\"maxDaySec\":" + String(settings.maxDaySec);
   j += ",\"flowMlMin\":" + String(settings.flowMlMin);
   j += ",\"dayPumpMs\":" + String(rt.dayPumpMs) + ",\"todayMl\":" + String(rt.dayMl[0]);
-  j += ",\"totalMl\":" + String(toMl(rt.totalPumpMs));
+  j += ",\"totalMl\":" + String(rt.totalMl) + ",\"failedDoses\":" + String(rt.failedDoses);
   j += ",\"next\":\"" + esc(nextAction()) + "\"";
   j += ",\"tsOn\":" + String(remote.on ? "true" : "false") + ",\"tsKey\":" + String(remote.hasKey ? "true" : "false");
   j += ",\"tsState\":\"" + String(remoteStateName()) + "\",\"tsIp\":\"" + remote.ip + "\",\"tsUrl\":\"" + esc(remote.authUrl) + "\"";
@@ -183,7 +183,8 @@ static void handleHistory() {
     const WaterEvent& e = rt.log[(rt.logHead - 1 - i + LOG_LEN) % LOG_LEN];
     if (i) j += ',';
     j += "{\"t\":" + String(e.t) + ",\"upt\":" + String(e.upt) + ",\"ms\":" + String(e.ms) +
-         ",\"manual\":" + String(e.manual) + ",\"before\":" + String(e.pctBefore) + "}";
+         ",\"manual\":" + String(e.manual) + ",\"before\":" + String(e.pctBefore) +
+         ",\"after\":" + String(e.pctAfter) + ",\"res\":" + String(e.result) + "}";
   }
   j += "],\"days\":[";
   for (int i = 0; i < DAYS_LEN; i++) { if (i) j += ','; j += rt.dayMl[i]; }   // [0] = today

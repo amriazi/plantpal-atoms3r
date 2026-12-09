@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <time.h>
 
-#define FW_VERSION "1.2.0-ts"
+#define FW_VERSION "1.2.0"
 #define HOSTNAME   "plantpal"
 
 // U101 on AtomS3R Grove port (swap if pump/sensor don't respond)
@@ -40,7 +40,10 @@ constexpr int DAYS_LEN = 14;
 
 enum Mood { MOOD_HAPPY, MOOD_OK, MOOD_THIRSTY, MOOD_SOAKED, MOOD_WATERING, MOOD_WORRIED };
 
-struct WaterEvent { uint32_t t; uint32_t upt; uint16_t ms; uint8_t manual; uint8_t pctBefore; };
+// result: 0 = checking, 1 = soil got wetter (counted), 2 = no rise (not counted),
+//         3 = test run (not counted), 4 = not checked, soil already wet (counted)
+enum DoseResult : uint8_t { DR_CHECKING, DR_OK, DR_NORISE, DR_TEST, DR_UNCHECKED };
+struct WaterEvent { uint32_t t; uint32_t upt; uint16_t ms; uint8_t manual; uint8_t pctBefore; uint8_t result; uint8_t pctAfter; };
 
 struct Runtime {
   int raw = 0, pct = 0;
@@ -54,6 +57,8 @@ struct Runtime {
   uint8_t hist[HIST_LEN]; int histCount = 0, histHead = 0;
   WaterEvent log[LOG_LEN]; int logCount = 0, logHead = 0;
   uint32_t dayPumpMs = 0, lockedAt = 0;
+  uint32_t totalMl = 0, failedDoses = 0;   // counted (effective) water, doses with no rise
+  uint32_t pendingMl = 0; int pendingLog = -1;
   uint32_t dayMl[DAYS_LEN] = {0};   // [0] = today
 };
 
