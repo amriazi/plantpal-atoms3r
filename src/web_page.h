@@ -192,7 +192,13 @@ Dry: <b id="cDry">-</b> · Wet: <b id="cWet">-</b></p>
 <div><span>Firmware</span><span id="dFw"></span></div><div><span>WiFi</span><span id="dSsid"></span></div>
 <div><span>IP address</span><span id="dIp"></span></div><div><span>Signal</span><span id="dRssi"></span></div>
 <div><span>Running for</span><span id="dUp"></span></div><div><span>Total pump time</span><span id="dPump"></span></div></div>
-<h2 style="margin-top:18px">Firmware update</h2><input type="file" id="fw" accept=".bin">
+<h2 style="margin-top:18px">Firmware update</h2>
+<div class="info"><div><span>This device</span><span id="uCur"></span></div><div><span>Newest on GitHub</span><span id="uNew">not checked yet</span></div></div>
+<div id="uNotes" class="sub" style="margin-top:6px"></div>
+<div class="row" style="margin-top:10px"><button class="sec" onclick="fwCheck()">Check for update</button>
+<button id="uInst" style="display:none" onclick="fwInstall()">Install update</button></div>
+<div class="sw"><span>Install updates automatically (checks daily)</span><input type="checkbox" id="f_autoUpdate" onchange="post('/api/settings',{autoUpdate:this.checked?1:0}).then(()=>toast('Saved'))"></div>
+<p class="sub">Or install a file yourself (from a <a style="color:var(--acc)" href="https://github.com/amriazi/plantpal-atoms3r/releases" target="_blank">release</a>, <code>firmware.bin</code>):</p><input type="file" id="fw" accept=".bin">
 <button class="sec" style="margin-top:8px" onclick="ota()">Upload</button> <span id="otaSt" class="sub"></span>
 <h2 style="margin-top:18px">Reset</h2><div class="row">
 <button class="sec" onclick="if(confirm('Forget WiFi and start setup hotspot?'))post('/api/wifireset').then(()=>toast('Restarting into setup…'))">Change WiFi</button>
@@ -247,7 +253,13 @@ function load(){fetch('/api/status').then(r=>r.json()).then(s=>{S=s;
  $('tsState').textContent=s.tsState;$('tsAddr').innerHTML=s.tsIp?`<a style="color:var(--acc)" href="http://${s.tsIp}/">http://${s.tsIp}</a> · http://plantpal`:'-';
  $('tsBtn').textContent=s.tsOn?'Turn off':'Turn on';$('tsPwWarn').style.display=s.pw?'none':'block';
  $('tsLogin').style.display=s.tsUrl?'block':'none';if(s.tsUrl){$('tsUrl').href=s.tsUrl;$('tsUrl').textContent=s.tsUrl}
+ $('uCur').textContent=s.fw;if(s.fwLatest)$('uNew').textContent=s.fwLatest+(s.fwAvail?' · new!':' · up to date');
+ if(s.fwErr)$('uNew').textContent='⚠️ '+s.fwErr;$('uInst').style.display=s.fwAvail?'':'none';$('uInst').textContent='Install '+(s.fwLatest||'');
+ $('uNotes').textContent=s.fwAvail&&s.fwNotes?'What's new: '+s.fwNotes:'';$('f_autoUpdate').checked=s.autoUpdate;
  if(!filled){filled=true;fill(s)}}).catch(()=>{$('mood').textContent='Device offline…'})}
+function fwCheck(){$('uNew').textContent='checking…';post('/api/fwcheck').then(()=>load())}
+function fwInstall(){if(!confirm('Install '+S.fwLatest+' now? The plant restarts after about a minute.'))return;
+ post('/api/fwinstall').then(()=>{toast('Updating… the page reloads by itself');setTimeout(()=>location.reload(),75000)})}
 function tsSet(){const on=!S.tsOn,k=$('ts_key').value.trim();
  if(on&&!S.pw&&!confirm('No page password is set, so remote visitors will be refused until you set one. Continue?'))return;
  post('/api/remote',Object.assign({on:on?1:0},k?{key:k}:{})).then(()=>{toast('Restarting… reload in 20 s');$('ts_key').value=''})}

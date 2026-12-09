@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlantPal · install</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+:root{--bg:#0f1720;--card:#18222e;--fg:#e8eef5;--mut:#8a9bb0;--acc:#3ddc97}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:620px;margin:auto;padding:24px 16px 60px}h1{margin:.2em 0}a{color:var(--acc)}
+.card{background:var(--card);border-radius:18px;padding:18px;margin:16px 0}.mut{color:var(--mut)}
+.hero{display:flex;gap:16px;align-items:center}.hero img{width:110px;border-radius:14px;image-rendering:pixelated}
+ol li{margin:6px 0}code{background:#0b121a;padding:2px 6px;border-radius:6px}
+esp-web-install-button button{background:var(--acc);color:#04301c;border:0;border-radius:12px;padding:14px 22px;font-size:17px;font-weight:700;cursor:pointer}
+</style></head><body><main>
+<div class="hero"><img src="face-happy.png" alt=""><div><h1>🌱 PlantPal</h1>
+<div class="mut">Self-watering plant pot for M5Stack AtomS3R + Watering Unit U101 · version <b id="ver">…</b></div></div></div>
+
+<div class="card"><h2>Install over USB</h2>
+<ol><li>Connect the <b>AtomS3R</b> to this computer with a USB‑C cable.</li>
+<li>Use <b>Chrome</b> or <b>Edge</b> on a computer (not a phone).</li>
+<li>Click the button, pick the port (often "USB JTAG/serial debug unit"), then <b>Install</b>.</li></ol>
+<esp-web-install-button manifest="manifest.json">
+<span slot="unsupported">Your browser can't flash over USB. Please use Chrome or Edge on a computer.</span>
+<span slot="not-allowed">Open this page over https.</span></esp-web-install-button>
+<p class="mut">The first install erases the device. Updating an installed PlantPal keeps its settings and WiFi if you don't tick "erase".<br>
+If no port shows up: hold the side button for 2 s (the green LED blinks) to enter download mode, then try again.</p></div>
+
+<div class="card"><h2>Already installed?</h2><p>Your PlantPal can update itself: web page → <b>Device → Firmware update</b>, or on the device <b>Menu → Update firmware</b>. Automatic updates are on by default.</p></div>
+
+<div class="card"><h2>Next</h2><p>After installing, the screen shows a QR code for WiFi setup, or you can double‑click to use PlantPal without WiFi.
+Full guide: <a href="https://github.com/amriazi/plantpal-atoms3r#readme">README on GitHub</a></p></div>
+</main><script>fetch('latest.json').then(r=>r.json()).then(j=>document.getElementById('ver').textContent=j.version)</script></body></html>

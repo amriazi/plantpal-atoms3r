@@ -9,6 +9,7 @@
 #include "net.h"
 #include "web_page.h"
 #include "remote.h"
+#include "updater.h"
 
 static WebServer server(80);
 static DNSServer dns;
@@ -160,6 +161,9 @@ static void handleStatus() {
   j += ",\"dayPumpMs\":" + String(rt.dayPumpMs) + ",\"todayMl\":" + String(rt.dayMl[0]);
   j += ",\"totalMl\":" + String(rt.totalMl) + ",\"failedDoses\":" + String(rt.failedDoses);
   j += ",\"next\":\"" + esc(nextAction()) + "\"";
+  j += ",\"autoUpdate\":" + String(settings.autoUpdate ? "true" : "false");
+  j += ",\"fwLatest\":\"" + esc(upd.latest) + "\",\"fwAvail\":" + String(upd.available ? "true" : "false");
+  j += ",\"fwErr\":\"" + esc(upd.error) + "\",\"fwNotes\":\"" + esc(upd.notes) + "\"";
   j += ",\"tsOn\":" + String(remote.on ? "true" : "false") + ",\"tsKey\":" + String(remote.hasKey ? "true" : "false");
   j += ",\"tsState\":\"" + String(remoteStateName()) + "\",\"tsIp\":\"" + remote.ip + "\",\"tsUrl\":\"" + esc(remote.authUrl) + "\"";
   j += ",\"lastAgo\":" + String(rt.lastWateredMs ? (long)((now - rt.lastWateredMs) / 1000) : -1L);
@@ -204,6 +208,7 @@ static void handleSettings() {
   }
   if (server.hasArg("auto"))  settings.autoWater = server.arg("auto") == "1";
   if (server.hasArg("quiet")) settings.quiet = server.arg("quiet") == "1";
+  if (server.hasArg("autoUpdate")) settings.autoUpdate = server.arg("autoUpdate") == "1";
   settings.threshold     = argInt("threshold", settings.threshold, 5, 90);
   settings.doseMs        = argInt("doseMs", settings.doseMs, 500, 60000);
   settings.soakMin       = argInt("soakMin", settings.soakMin, 1, 240);
@@ -311,6 +316,17 @@ static void setupRoutes() {
     delay(300);
     String key = server.arg("key"); key.trim();
     remoteConfigure(server.arg("on") == "1", key.length() ? &key : nullptr, server.arg("forget") == "1");
+  }));
+  server.on("/api/fwcheck", HTTP_POST, G([]() {
+    bool ok = updCheck();
+    sendJson(String("{\"ok\":") + (ok ? "true" : "false") + ",\"latest\":\"" + esc(upd.latest) + "\",\"avail\":" +
+             (upd.available ? "true" : "false") + ",\"err\":\"" + esc(upd.error) + "\"}");
+  }));
+  server.on("/api/fwinstall", HTTP_POST, G([]() {
+    if (!upd.available) { sendJson("{\"ok\":false}"); return; }
+    sendJson("{\"ok\":true}");
+    delay(300);
+    updInstall();
   }));
   server.on("/api/resetstats", HTTP_POST, G([]() { resetStats(); uiToast("Stats cleared"); sendJson("{\"ok\":true}"); }));
   server.on("/api/scan", HTTP_GET, handleScan);

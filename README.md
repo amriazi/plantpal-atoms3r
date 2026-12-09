@@ -64,6 +64,11 @@ You can switch between modes at any time. Watering never depends on WiFi.
 
 ## 2. Install the firmware
 
+### Easiest: in the browser, no tools needed
+Open **[amriazi.github.io/plantpal-atoms3r](https://amriazi.github.io/plantpal-atoms3r/)** in **Chrome or Edge on a computer**, connect the AtomS3R with USB‑C, and click **Install**.
+If no port appears, hold the AtomS3R's side button for 2 s until the green LED blinks (download mode), then try again.
+
+### With PlatformIO (for developers)
 You need [VS Code](https://code.visualstudio.com/) with the [PlatformIO](https://platformio.org/) extension, or the PlatformIO command line.
 
 ```bash
@@ -72,9 +77,14 @@ cd plantpal-atoms3r
 pio run -t upload            # add --upload-port COMx if several ports are found
 ```
 
-Later updates can go over WiFi instead of USB. Open the web dashboard → **Device → Firmware update**, then upload `.pio/build/atoms3r/firmware.bin`.
+### Updates
+PlantPal updates itself over WiFi from this repository. Every update is downloaded over HTTPS with the certificate checked.
+- **Automatic** (on by default): it checks once a day and installs new versions while the pump is idle. Turn this off under web page → **Device → Install updates automatically**.
+- **Web page:** **Device → Check for update → Install**.
+- **On the device:** **Menu → Update firmware**.
+- **Manual file:** download `plantpal-X.Y.Z-ota.bin` from [Releases](https://github.com/amriazi/plantpal-atoms3r/releases) and upload it under **Device → Firmware update**.
 
----
+A screen shows the progress. If a new version fails to start properly, the device goes back to the previous version by itself. Updates keep your settings, WiFi and statistics.
 
 ## 3. First start
 
@@ -171,6 +181,7 @@ While you hold the button, a progress bar at the **top** of the screen (above yo
 | Dose time | Pump time per watering. Each select steps through 2 → 3 → 5 → 8 → 12 s |
 | WiFi setup | Starts the WiFi setup hotspot |
 | Clear page pass | Removes the web page password (if you forgot it) |
+| Update firmware | Checks GitHub for a newer version and installs it |
 | < Back | Closes the menu |
 
 These are the main settings, so the device is fully usable **without WiFi**. The [web dashboard](#13-all-settings) has every setting.
@@ -345,6 +356,8 @@ lib/microlink     MicroLink 2.3.0 (MIT) + wireguard-lwip (BSD‑3), built as an 
 
 **USB serial commands** (115200 baud), used to make the screenshots in this guide: `shot` (dumps the screen as hex), `screen N`, `menu N`, `test`, `hold MS`, `setup 1|2`, `fake PCT` (display only, 200 = watering), `normal`.
 
-**JSON API:** `/api/status`, `/api/history`, `/api/settings`, `/api/water`, `/api/stop`, `/api/ack`, `/api/test`, `/api/pump`, `/api/calibrate`, `/api/remote`, `/api/resetsettings`, `/api/resetstats`, `/api/wifireset`, `/api/factory`, `/update`.
+**Releasing a new version:** bump `FW_VERSION` in `src/state.h`, commit, then `git tag -a v1.3.1 -m "what changed" && git push --tags`. GitHub Actions builds it, creates the Release, and updates the [install page](https://amriazi.github.io/plantpal-atoms3r/) and `latest.json`. Devices then pick it up within a day.
+
+**JSON API:** `/api/status`, `/api/history`, `/api/settings`, `/api/water`, `/api/stop`, `/api/ack`, `/api/test`, `/api/pump`, `/api/calibrate`, `/api/remote`, `/api/fwcheck`, `/api/fwinstall`, `/api/resetsettings`, `/api/resetstats`, `/api/wifireset`, `/api/factory`, `/update`.
 
 Pull requests are welcome.

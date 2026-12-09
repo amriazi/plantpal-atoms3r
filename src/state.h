@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <time.h>
 
-#define FW_VERSION "1.2.0"
+#define FW_VERSION "1.3.0"
 #define HOSTNAME   "plantpal"
 
 // U101 on AtomS3R Grove port (swap if pump/sensor don't respond)
@@ -34,6 +34,8 @@ struct Settings {
   int  maxPumpSec;     // longest single pump run
   int  maxDaySec;      // total pump time per day
   int  flowMlMin;      // pump flow, ml per minute
+  // added in 1.3
+  bool autoUpdate;     // install new firmware from GitHub automatically
 };
 constexpr int DEFAULT_RAW_DRY = 2084, DEFAULT_RAW_WET = 1604;
 constexpr int DAYS_LEN = 14;
@@ -76,7 +78,7 @@ struct NetState {
 
 // On-device menu / test mode
 enum UiMode { UM_NORMAL, UM_MENU, UM_TEST };
-constexpr int MENU_COUNT = 8;
+constexpr int MENU_COUNT = 9;
 constexpr int LIVE_LEN = 100;   // live sensor samples for test mode (~25 s)
 struct UiState {
   UiMode mode = UM_NORMAL;

@@ -10,6 +10,7 @@
 #include "ui.h"
 #include "net.h"
 #include "remote.h"
+#include "updater.h"
 
 Settings settings;
 Runtime  rt;
@@ -35,6 +36,7 @@ static void defaultSettings(Settings& s) {
   s.rawDry = DEFAULT_RAW_DRY; s.rawWet = DEFAULT_RAW_WET;
   s.riseMinPct = 5; s.riseCheckMin = 10; s.noRiseLimit = 2; s.retryHours = 6;
   s.maxPumpSec = 20; s.maxDaySec = 120; s.flowMlMin = 560;   // U101 pump: ~560 ml/min
+  s.autoUpdate = true;
 }
 
 static void loadSettings() {
@@ -42,7 +44,8 @@ static void loadSettings() {
   prefs.begin("plant", true);
   size_t len = prefs.getBytesLength("cfg");
   if (len && len <= sizeof(Settings)) prefs.getBytes("cfg", &settings, len);  // older = shorter, new fields keep defaults
-  bool upgraded = len && len < sizeof(Settings);
+  // only settings saved by 1.0 (which ended at riseMinPct) need the calibration rescale
+  bool upgraded = len && len <= offsetof(Settings, riseMinPct);
   if (prefs.getBytesLength("dayml") == sizeof(rt.dayMl)) prefs.getBytes("dayml", rt.dayMl, sizeof(rt.dayMl));
   rt.totalDoses  = prefs.getUInt("doses", 0);
   rt.totalPumpMs = prefs.getUInt("pumpms", 0);
@@ -340,6 +343,7 @@ String menuLabel(int i) {
     case 4: return "Dose time " + String(settings.doseMs / 1000.0f, 1) + "s";
     case 5: return "WiFi setup";
     case 6: return "Clear page pass";
+    case 7: return "Update firmware";
     default: return "< Back";
   }
 }
@@ -358,6 +362,13 @@ static void menuSelect() {
     case 4: settings.doseMs = nextStep(DOSE_STEPS, settings.doseMs); saveSettings(); break;
     case 5: resetWifi(); break;
     case 6: netSetPassword(""); uiToast("Password off"); ui.mode = UM_NORMAL; break;
+    case 7:
+      ui.mode = UM_NORMAL;
+      uiMessage("Update", "checking...", TFT_CYAN);
+      if (!updCheck()) uiToast(upd.error.c_str(), 3000);
+      else if (!upd.available) uiToast(("Up to date " FW_VERSION), 3000);
+      else updInstall();
+      break;
     default: ui.mode = UM_NORMAL; break;
   }
 }
@@ -463,6 +474,7 @@ static void serialCommands() {
     else if (cmd.startsWith("hold")) uiSetHold(arg);
     else if (cmd.startsWith("setup")) uiDemoSetup(arg);
     else if (cmd.startsWith("fake")) uiDemoPct(cmd.length() > 5 ? arg : -1);
+    else if (cmd == "update") { if (updCheck() && upd.available) updInstall(); }
     else if (cmd == "normal") { ui.mode = UM_NORMAL; uiSetHold(0); uiDemoSetup(0); uiDemoPct(-1); }
     else Serial.println("commands: shot, screen N, menu N, test, hold MS, setup 1|2, normal");
   }
@@ -499,6 +511,7 @@ void loop() {
   if (now - lastHist >= HIST_INTERVAL_MS) { lastHist = now; pushHistory(rt.pct); }
 
   netLoop();
+  updLoop();
   uiLoop();
   delay(5);
 }

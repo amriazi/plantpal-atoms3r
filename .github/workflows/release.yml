@@ -1,0 +1,84 @@
+# Builds the firmware when a version tag is pushed (git tag v1.3.0 && git push --tags),
+# attaches it to a GitHub Release and publishes the USB installer + OTA files on GitHub Pages.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: pip install -U platformio
+      - run: pio run -e atoms3r
+
+      - name: Check version
+        id: ver
+        run: |
+          V=$(grep -oP '#define FW_VERSION "\K[^"]+' src/state.h)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$V" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match FW_VERSION $V in src/state.h"; exit 1
+          fi
+
+      - name: Prepare files
+        run: |
+          V=${{ steps.ver.outputs.version }}
+          B=.pio/build/atoms3r
+          mkdir -p out
+          cp $B/firmware.bin out/firmware.bin
+          cp $B/firmware.factory.bin out/plantpal-factory.bin
+          cp $B/firmware.bin out/plantpal-$V-ota.bin
+          cp $B/firmware.factory.bin out/plantpal-$V-factory.bin
+          cp site/index.html docs/img/face-happy.png out/
+          NOTES=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME" 2>/dev/null | sed 's/"/\\"/g')
+          printf '{"version":"%s","notes":"%s"}\n' "$V" "$NOTES" > out/latest.json
+          cat > out/manifest.json <<JSON
+          {"name":"PlantPal","version":"$V","new_install_prompt_erase":true,
+           "builds":[{"chipFamily":"ESP32-S3","parts":[{"path":"plantpal-factory.bin","offset":0}]}]}
+          JSON
+          ls -la out
+
+      - name: GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            out/plantpal-*-ota.bin
+            out/plantpal-*-factory.bin
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
